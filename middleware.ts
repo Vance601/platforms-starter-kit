@@ -25,6 +25,7 @@ const PUBLIC_ROUTES = [
   "/print", // label preview (?demo=1) — data still loaded through authed /api/print-labels
   "/api/cron/demo-cleanup", // checks CRON_SECRET itself
   "/api/reports/daily-movements", // checks CRON_SECRET itself
+  "/api/reports/setup-status", // checks CRON_SECRET itself
   "/api/migrate-reset-duggers-inventory", // MIGRATE_SECRET or platform owner inside
   "/api/migrate-battery-catalog", // MIGRATE_SECRET or platform owner inside
 ];
