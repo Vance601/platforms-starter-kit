@@ -7,6 +7,14 @@ const COMPANY_CODE_MAP: Record<string, string> = {
   "tucson": "TUC",
 };
 
+// Duggers' legacy codes stay fixed; every other company derives one from its slug.
+export function companyBarcodeCode(companySlug: string): string | undefined {
+  return (
+    COMPANY_CODE_MAP[companySlug] ??
+    (companySlug.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase() || undefined)
+  );
+}
+
 // Server runs in UTC (Vercel); after 5pm Phoenix time getDate() already
 // returned tomorrow. Always stamp the business-local day (org timezone, default America/Phoenix).
 function formatDate(d: Date, timeZone: string): string {
@@ -25,10 +33,7 @@ export async function generateNextBarcode(
   batteryModelCode: string,
   date: Date = new Date()
 ): Promise<string> {
-  // Duggers' legacy codes stay fixed; every other company derives one from its slug.
-  const companyCode =
-    COMPANY_CODE_MAP[companySlug] ??
-    (companySlug.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase() || undefined);
+  const companyCode = companyBarcodeCode(companySlug);
   if (!companyCode) {
     throw new Error(`Unknown company slug: ${companySlug}`);
   }
