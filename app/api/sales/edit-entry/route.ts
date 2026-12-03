@@ -332,6 +332,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Sale not found." }, { status: 404 });
     }
 
+    // Every sale needs a call number (the driver app refuses a sale without
+    // one), so an edit may not blank an existing one. Older entries that never
+    // had a call number can still be edited. Checked before any field is
+    // written so a rejected edit changes nothing.
+    if (body.callNumber !== undefined && !str(body.callNumber) && str(row.call_number)) {
+      return NextResponse.json(
+        { success: false, error: "A call number is required. Enter the call number for this sale." },
+        { status: 400 },
+      );
+    }
+
     const timeZone = await orgTimezone(orgId);
     const actorName = user.sessionType === "manager" ? "manager" : "owner";
     const note = str(body.note);
