@@ -3,6 +3,8 @@ import { sql } from "@vercel/postgres";
 import { getOrgSettings } from "@/lib/org-settings";
 import { companyBarcodeCode } from "@/lib/barcode";
 import { ensureDriverWarehouseFlag, truthyFlag } from "@/lib/driver-roles";
+import { ensureAuditTable } from "@/lib/audit";
+import { scryptSync, timingSafeEqual } from "crypto";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -16,6 +18,20 @@ export const maxDuration = 30;
 //
 // SELECT-only. Never returns PINs, PIN hashes, passwords or password hashes -
 // only whether a password is set.
+
+// True when the stored PIN is still the seeded placeholder. Only this boolean
+// ever leaves the server - never a PIN or a hash.
+function isPlaceholderPin(stored: unknown): boolean {
+  const [salt, hash] = String(stored || "").split(":");
+  if (!salt || !hash) return false;
+  try {
+    const hashBuf = Buffer.from(hash, "hex");
+    const testBuf = scryptSync("0000", salt, 64);
+    return hashBuf.length === testBuf.length && timingSafeEqual(hashBuf, testBuf);
+  } catch {
+    return false;
+  }
+}
 
 function cronAuthorized(req: NextRequest): boolean {
   const secret = (process.env.CRON_SECRET || "").trim();
@@ -59,9 +75,41 @@ export async function GET(req: NextRequest) {
       LEFT JOIN drivers d ON d.id = t.current_driver_id
       WHERE c.org_id = ${orgId} ORDER BY t.truck_number;`;
     const { rows: drivers } = await sql`
-      SELECT d.company_id, d.name, d.active, COALESCE(d.is_warehouse, FALSE) AS is_warehouse
+      SELECT d.id::text AS id, d.company_id, d.name, d.active, COALESCE(d.is_warehouse, FALSE) AS is_warehouse,
+             d.pin_hash
       FROM drivers d JOIN companies c ON c.id = d.company_id
       WHERE c.org_id = ${orgId} ORDER BY d.name;`;
+    // Driver app sign-in activity from the audit log (timestamps and counts only).
+    const loginByDriver = new Map<string, { last: string | null; first: string | null; n: number; failed: number }>();
+    try {
+      await ensureAuditTable();
+      const { rows: logins } = await sql`
+        SELECT actor_id,
+               MAX(occurred_at) FILTER (WHERE action = 'login.driver') AS last_login,
+               MIN(occurred_at) FILTER (WHERE action = 'login.driver') AS first_login,
+               COUNT(*) FILTER (WHERE action = 'login.driver')::int AS logins,
+               COUNT(*) FILTER (WHERE action = 'login.driver_failed')::int AS failed
+        FROM audit_log
+        WHERE action IN ('login.driver', 'login.driver_failed') AND actor_id IS NOT NULL
+        GROUP BY actor_id;`;
+      for (const r of logins) {
+        loginByDriver.set(String(r.actor_id), {
+          last: r.last_login ? new Date(r.last_login).toISOString() : null,
+          first: r.first_login ? new Date(r.first_login).toISOString() : null,
+          n: Number(r.logins) || 0,
+          failed: Number(r.failed) || 0,
+        });
+      }
+    } catch {
+      // audit table unavailable - login fields stay empty
+    }
+    const mustChange = new Map<string, boolean>();
+    try {
+      const { rows: mc } = await sql`SELECT id::text AS id, COALESCE(must_change_pin, FALSE) AS m FROM drivers;`;
+      for (const r of mc) mustChange.set(String(r.id), r.m === true);
+    } catch {
+      // column not added yet
+    }
     const { rows: stock } = await sql`
       SELECT b.company_id, b.status::text AS status, COUNT(*)::int AS n
       FROM batteries b JOIN companies c ON c.id = b.company_id
@@ -87,7 +135,21 @@ export async function GET(req: NextRequest) {
         barcodeExample: `${settings.barcodePrefix}-${companyBarcodeCode(String(c.slug)) ?? "?"}-<model>-<YYYYMMDD>-<seq>`,
         locations: mine(locations).map((l) => ({ name: l.name, slug: l.slug, city: l.city, state: l.state, active: l.active })),
         trucks: mine(trucks).map((t) => ({ number: t.truck_number, active: t.active, currentDriver: t.current_driver ?? null })),
-        drivers: mine(drivers).map((d) => ({ name: d.name, active: d.active, warehouse: truthyFlag(d.is_warehouse) })),
+        drivers: mine(drivers).map((d) => {
+          const lg = loginByDriver.get(String(d.id));
+          return {
+            name: d.name,
+            active: d.active,
+            warehouse: truthyFlag(d.is_warehouse),
+            // booleans / timestamps only - never a PIN
+            pinStillDefault: isPlaceholderPin(d.pin_hash),
+            mustChangePin: mustChange.get(String(d.id)) === true,
+            lastLoginAt: lg?.last ?? null,
+            firstLoginAt: lg?.first ?? null,
+            loginCount: lg?.n ?? 0,
+            failedLoginCount: lg?.failed ?? 0,
+          };
+        }),
         stock: {
           inWarehouse: st.find((s) => s.status === "in_warehouse")?.n ?? 0,
           onTruck: st.find((s) => s.status === "on_truck")?.n ?? 0,
