@@ -5,6 +5,7 @@ import { normalizeVin, vinError, decodeVin } from "@/lib/vin";
 import { ensureSaleTables, DEFAULT_WARRANTY_MONTHS, WARRANTY_TERMS } from "@/lib/sale-records";
 import { askClaudeJson } from "@/lib/anthropic";
 import { aiAllowed } from "@/lib/demo-guard";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 45;
@@ -14,6 +15,7 @@ export const maxDuration = 45;
 // vin_decode_cache table.
 export async function POST(req: NextRequest) {
   try {
+    await ensureStolenSchema();
     const ctx = await getDriverContext(req);
     if (!ctx) return NextResponse.json({ success: false, error: "Not signed in. Please log in again." }, { status: 401 });
 
@@ -25,6 +27,7 @@ export async function POST(req: NextRequest) {
     await ensureSaleTables();
     let vehicle;
     try {
+      await ensureStolenSchema();
       vehicle = await decodeVin(vin);
     } catch (e) {
       return NextResponse.json({ success: false, error: e instanceof Error ? e.message : "VIN lookup failed.", vin }, { status: 502 });
@@ -81,7 +84,7 @@ Reply with JSON only: {"group": "<one code from the list, or empty if unsure>", 
       const { rows } = await sql`
         SELECT b.id, b.barcode, b.serial_number, bm.code AS grp
         FROM batteries b LEFT JOIN battery_models bm ON bm.id = b.battery_model_id
-        WHERE b.status = 'on_truck' AND b.truck_id = ${ctx.truckId} AND b.company_id = ${ctx.companyId}
+        WHERE b.status = 'on_truck' AND b.stolen_at IS NULL AND b.truck_id = ${ctx.truckId} AND b.company_id = ${ctx.companyId}
         ORDER BY b.barcode;`;
       truckBatteries = rows.map((r) => ({ id: r.id, barcode: r.barcode, serial_number: r.serial_number ?? null, group: r.grp ?? null }));
     }

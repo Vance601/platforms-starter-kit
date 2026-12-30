@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 import { getDriverContext } from "@/lib/driver-session";
 import { ensureDriverWarehouseFlag, SELL_WAREHOUSE_HELP } from "@/lib/driver-roles";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 export async function GET(req: NextRequest) {
   try {
+    await ensureStolenSchema();
     const ctx = await getDriverContext(req);
     if (!ctx) {
       return NextResponse.json(
@@ -35,7 +37,7 @@ export async function GET(req: NextRequest) {
         LEFT JOIN battery_models bm ON bm.id = b.battery_model_id
         LEFT JOIN trucks t ON t.id = b.truck_id
         LEFT JOIN drivers d ON d.id = t.current_driver_id
-        WHERE b.status = 'on_truck'
+        WHERE b.status = 'on_truck' AND b.stolen_at IS NULL
           AND b.truck_id IS NOT NULL
           AND b.company_id = ${ctx.companyId}
         ORDER BY t.truck_number, b.barcode;
@@ -50,7 +52,7 @@ export async function GET(req: NextRequest) {
         LEFT JOIN battery_models bm ON bm.id = b.battery_model_id
         LEFT JOIN trucks t ON t.id = b.truck_id
         LEFT JOIN drivers d ON d.id = t.current_driver_id
-        WHERE b.status = 'on_truck'
+        WHERE b.status = 'on_truck' AND b.stolen_at IS NULL
           AND b.truck_id = ${claimedTruck.id}
           AND b.company_id = ${ctx.companyId}
         ORDER BY b.barcode;

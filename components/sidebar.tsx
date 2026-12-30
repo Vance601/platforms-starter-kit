@@ -24,6 +24,7 @@ import {
   Scale,
   ClipboardList,
   LogOut,
+  AlertTriangle,
 } from "lucide-react"
 
 import { signOut } from "next-auth/react"
@@ -145,6 +146,12 @@ export function Sidebar({ className }: React.HTMLAttributes<HTMLDivElement>) {
         </div>
         <div className="px-3 py-1">
           <h2 className="mb-2 px-4 text-lg font-semibold tracking-tight">Admin</h2>
+          <Button variant={pathname === "/admin/drivers" ? "secondary" : "ghost"} className="w-full justify-start" asChild>
+            <Link href="/admin/stolen">
+              <AlertTriangle className="mr-2 h-4 w-4" />
+              Stolen Batteries
+            </Link>
+          </Button>
           <Button variant={pathname === "/admin/drivers" ? "secondary" : "ghost"} className="w-full justify-start" asChild>
             <Link href="/admin/drivers">
               <Users className="mr-2 h-4 w-4" />

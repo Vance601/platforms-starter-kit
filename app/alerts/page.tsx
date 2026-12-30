@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/components/ui/use-toast"
 import { useAutoReorderManager } from "@/components/auto-reorder-manager"
+import StolenAlertsPanel from "@/components/stolen-alerts-panel"
 
 // Alerts are derived server-side from live data (see app/api/alerts/route.ts).
 // Resolutions are stored in the database per organization (alert id + signature),
@@ -217,6 +218,8 @@ export default function AlertsPage() {
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-3xl font-bold">Alerts & Notifications</h1>
       </div>
+
+      <StolenAlertsPanel />
 
       {loading && <p className="text-sm text-muted-foreground mb-4">Loading alerts…</p>}
       {loadError && <p className="text-sm text-red-600 mb-4">{loadError}</p>}

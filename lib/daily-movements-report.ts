@@ -8,6 +8,7 @@ import { getOrgSettings } from "@/lib/org-settings";
 import { resolveDuggersOrg } from "@/lib/duggers-inventory-reset";
 import { normalizeOrgSlug } from "@/lib/org-slug";
 import { ensureLoggedByDriverColumn } from "@/lib/driver-roles";
+import { ensureStolenSchema } from "@/lib/stolen";
 import {
   addDaysYmd,
   asOfInstant,
@@ -754,6 +755,7 @@ async function transfersForOrg(orgId: string, startIso: string, endIso: string, 
 }
 
 async function inventoryForOrg(orgId: string, asOfIso: string) {
+  await ensureStolenSchema();
   const { rows } = await sql`
     SELECT
       l.name AS location_name,
@@ -778,6 +780,7 @@ async function inventoryForOrg(orgId: string, asOfIso: string) {
     WHERE c.org_id = ${orgId}
       AND COALESCE(b.received_at, b.created_at) < ${asOfIso}::timestamptz
       AND COALESCE(asof.to_status, 'in_warehouse') IN ('in_warehouse', 'on_truck')
+      AND (b.stolen_at IS NULL OR b.stolen_at >= ${asOfIso}::timestamptz)
     GROUP BY l.name, t.truck_number, COALESCE(mdl.code, bt.code, bt.name, 'Unknown'), COALESCE(asof.to_status, 'in_warehouse')
     ORDER BY l.name NULLS LAST, t.truck_number NULLS LAST, size_code`;
 
@@ -821,6 +824,25 @@ async function inventoryForOrg(orgId: string, asOfIso: string) {
     bySize: [...bySize.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
     byLocationAndSize,
     byTruck: [...byTruck.values()].sort((a, b) => b.count - a.count || a.truck.localeCompare(b.truck)),
+    stolenFlagged: await stolenFlaggedForOrg(orgId, asOfIso),
+  };
+}
+
+// Batteries marked stolen as of the report instant. They are left out of the
+// available-stock totals above and reported here separately.
+async function stolenFlaggedForOrg(orgId: string, asOfIso: string) {
+  const { rows } = await sql`
+    SELECT COUNT(*)::int AS n,
+           COUNT(*) FILTER (WHERE b.status::text IN ('in_warehouse', 'on_truck'))::int AS still_in_stock_status
+    FROM batteries b
+    JOIN companies c ON c.id = b.company_id
+    WHERE c.org_id = ${orgId}
+      AND b.stolen_at IS NOT NULL
+      AND b.stolen_at < ${asOfIso}::timestamptz`;
+  return {
+    count: Number(rows[0]?.n) || 0,
+    inStockStatus: Number(rows[0]?.still_in_stock_status) || 0,
+    note: "Batteries marked stolen (excluded from available stock totals).",
   };
 }
 

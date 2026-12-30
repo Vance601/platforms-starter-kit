@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BarcodeReader } from "@/components/barcode-reader";
 import { normalizeScanText, findScannedItem } from "@/lib/scan-code";
 import DriverNav from "@/components/driver-nav";
+import { useStolenAlert, StolenBanner } from "@/components/stolen-alert";
 
 type Truck = {
   id: string;
@@ -58,7 +59,14 @@ function WarehouseTransferView() {
     loadData();
   }, []);
 
-  function handleScan(code: string) {
+  const stolen = useStolenAlert("Transfer");
+  async function handleScan(code: string) {
+    stolen.clear();
+    if (await stolen.check(code)) {
+      setHighlightId(null);
+      setScanMsg(null);
+      return;
+    }
     const match = findScannedItem(batteries, code);
     if (!match) {
       setHighlightId(null);
@@ -105,6 +113,7 @@ function WarehouseTransferView() {
         if (data.success) moved += 1;
         else {
           const bc = batteries.find((b) => b.id === batteryId)?.barcode || batteryId;
+          stolen.fromResponse(data);
           failures.push(`${bc}: ${data.error || "failed"}`);
         }
       } catch {
@@ -184,6 +193,7 @@ function WarehouseTransferView() {
 
             <div style={{ marginBottom: 16 }}>
               <BarcodeReader onScan={handleScan} label="Scan a warehouse battery" />
+              <StolenBanner message={stolen.stolenMsg} code={stolen.stolenCode} />
               {scanMsg ? <p style={{ color: "#fcd34d", fontSize: 13, marginTop: 8 }}>{scanMsg}</p> : null}
             </div>
 
@@ -338,10 +348,15 @@ function DriverClaimTruckView() {
 
   // Windshield QR, e.g. "DG-TRUCK-125". Sent as truckCode so the server
   // resolves it inside this driver\'s company.
-  function handleScan(code: string) {
+  const stolen = useStolenAlert("Truck");
+  async function handleScan(code: string) {
     setError("");
     setResult(null);
-    claim({ truckCode: normalizeScanText(code) });
+    stolen.clear();
+    const clean = normalizeScanText(code);
+    // A battery label scanned here by mistake: still warn if it is stolen.
+    if (/^DG-(?!TRUCK)/i.test(clean) && (await stolen.check(clean))) return;
+    claim({ truckCode: clean });
   }
 
   async function claim(args: {
@@ -472,6 +487,7 @@ function DriverClaimTruckView() {
 
         <div style={{ marginBottom: 16 }}>
           <BarcodeReader onScan={handleScan} label="Scan truck QR code" />
+          <StolenBanner message={stolen.stolenMsg} code={stolen.stolenCode} />
         </div>
 
         {pending && (

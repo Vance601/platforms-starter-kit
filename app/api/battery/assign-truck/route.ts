@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 import { requireOrg } from "@/lib/require-org";
 import crypto from "crypto";
+import { stolenBlockForBatteryId } from "@/lib/stolen";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -9,6 +11,7 @@ export const maxDuration = 30;
 // GET — lists for the page: in-warehouse batteries + all trucks.
 export async function GET() {
   try {
+    await ensureStolenSchema();
     const g = await requireOrg({ roles: ["owner", "manager"] });
     if (!g.ok) return g.response;
     const user = g.user;
@@ -24,7 +27,7 @@ export async function GET() {
       FROM batteries b
       LEFT JOIN battery_models bm ON bm.id = b.battery_model_id
       LEFT JOIN battery_types  bt ON bt.id = b.battery_type_id
-      WHERE b.status = 'in_warehouse'
+      WHERE b.status = 'in_warehouse' AND b.stolen_at IS NULL
         AND b.truck_id IS NULL
         AND b.company_id IN (SELECT id FROM companies WHERE org_id = ${orgId})
       ORDER BY bm.code, b.barcode;
@@ -56,6 +59,7 @@ export async function GET() {
 // row, so a battery on a truck is always traceable to a person.
 export async function POST(req: NextRequest) {
   try {
+    await ensureStolenSchema();
     const g = await requireOrg({ roles: ["owner", "manager"] });
     if (!g.ok) return g.response;
     const user = g.user;
@@ -75,6 +79,7 @@ export async function POST(req: NextRequest) {
     // getCurrentUser() returns role/ids but not name/email, so look them up.
     let assigner = user.userId;
     try {
+      await ensureStolenSchema();
       const { rows: who } = await sql`
         SELECT name, email FROM users WHERE id = ${user.userId} LIMIT 1;
       `;
@@ -113,6 +118,11 @@ export async function POST(req: NextRequest) {
       );
     }
     const battery = batteryRows[0];
+
+    {
+      const blocked = await stolenBlockForBatteryId(battery.id, { type: "staff", orgId }, "Assign truck");
+      if (blocked) return NextResponse.json(blocked.body, { status: blocked.status });
+    }
     if (battery.status !== "in_warehouse" || battery.truck_id !== null) {
       return NextResponse.json(
         { success: false, error: `Battery is not available to assign (status: ${battery.status}).` },

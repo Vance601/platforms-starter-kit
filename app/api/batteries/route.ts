@@ -3,6 +3,7 @@ import { sql } from "@vercel/postgres";
 import { getCurrentUser } from "@/lib/current-user";
 import { generateNextBarcode } from "@/lib/barcode";
 import crypto from "crypto";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export async function GET() {
   }
 
   try {
+    await ensureStolenSchema();
     const { rows: batteries } = await sql`
       SELECT
         batteries.id,
@@ -60,7 +62,7 @@ export async function GET() {
       FROM locations
       JOIN companies ON companies.id = locations.company_id
       LEFT JOIN batteries ON batteries.location_id = locations.id
-        AND batteries.status = 'in_warehouse'
+        AND batteries.status = 'in_warehouse' AND batteries.stolen_at IS NULL
       WHERE locations.active = TRUE
         AND companies.org_id = ${user.orgId}
       GROUP BY locations.id, locations.name, locations.slug, companies.name
@@ -73,7 +75,7 @@ export async function GET() {
         COUNT(batteries.id)::int AS count
       FROM battery_types
       LEFT JOIN batteries ON batteries.battery_type_id = battery_types.id
-        AND batteries.status = 'in_warehouse'
+        AND batteries.status = 'in_warehouse' AND batteries.stolen_at IS NULL
         AND batteries.company_id IN (
           SELECT id FROM companies WHERE org_id = ${user.orgId}
         )
@@ -95,7 +97,7 @@ export async function GET() {
       JOIN companies ON companies.id = trucks.company_id
       LEFT JOIN drivers ON drivers.id = trucks.current_driver_id
       LEFT JOIN batteries ON batteries.truck_id = trucks.id
-        AND batteries.status = 'on_truck'
+        AND batteries.status = 'on_truck' AND batteries.stolen_at IS NULL
       WHERE trucks.active = TRUE
         AND companies.org_id = ${user.orgId}
       GROUP BY trucks.id, trucks.truck_number, drivers.name, companies.name
@@ -174,6 +176,7 @@ export async function POST(req: Request) {
   }
 
   try {
+    await ensureStolenSchema();
     const body = await req.json();
     const { locationId, batteryModelCode, serialNumber, cost, notes } = body ?? {};
     if (!locationId || !batteryModelCode) {
