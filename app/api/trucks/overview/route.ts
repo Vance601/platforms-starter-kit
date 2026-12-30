@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 import { requireOrg } from "@/lib/require-org";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -11,6 +12,7 @@ export const maxDuration = 30;
 // their cores?" rather than which truck the sale was made off of.
 export async function GET() {
   try {
+    await ensureStolenSchema();
     const g = await requireOrg();
     if (!g.ok) return g.response;
     const orgId = g.orgId;
@@ -28,7 +30,7 @@ export async function GET() {
         d.name AS current_driver_name,
         (
           SELECT COUNT(*)::int FROM batteries b
-          WHERE b.current_truck_id = t.id AND b.status = 'on_truck'
+          WHERE b.current_truck_id = t.id AND b.status = 'on_truck' AND b.stolen_at IS NULL
         ) AS batteries_on_truck,
         CASE WHEN d.id IS NULL THEN 0 ELSE (
           SELECT COUNT(*)::int FROM core_returns cr
@@ -52,7 +54,7 @@ export async function GET() {
         COUNT(*)::int AS n
       FROM batteries b
       LEFT JOIN battery_models bm ON bm.id = b.battery_model_id
-      WHERE b.status = 'on_truck'
+      WHERE b.status = 'on_truck' AND b.stolen_at IS NULL
         AND b.current_truck_id IS NOT NULL
         AND b.company_id IN (SELECT id FROM companies WHERE org_id = ${orgId})
       GROUP BY b.current_truck_id, bm.code

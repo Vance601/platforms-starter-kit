@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import DriverNav from "@/components/driver-nav";
 import { BarcodeReader } from "@/components/barcode-reader";
 import { findScannedItem } from "@/lib/scan-code";
+import { useStolenAlert, StolenBanner } from "@/components/stolen-alert";
 
 type Battery = {
   id: string;
@@ -49,7 +50,14 @@ export default function DriverLoadPage() {
 
   // Highlight-and-tap: a scan selects the matching battery and scrolls to it,
   // but never submits. The driver still presses Load to commit.
-  function handleScan(code: string) {
+  const stolen = useStolenAlert("Load");
+  async function handleScan(code: string) {
+    stolen.clear();
+    if (await stolen.check(code)) {
+      setHighlightId(null);
+      setScanMsg(null);
+      return;
+    }
     const match = findScannedItem(batteries, code);
 
     if (!match) {
@@ -143,6 +151,7 @@ export default function DriverLoadPage() {
           loaded += 1;
         } else {
           const bc = batteries.find((b) => b.id === batteryId)?.barcode || batteryId;
+          stolen.fromResponse(data);
           failures.push(`${bc}: ${data.error || "failed"}`);
         }
       } catch {
@@ -247,6 +256,7 @@ export default function DriverLoadPage() {
             ) : (
               <div className="space-y-2">
                 <BarcodeReader onScan={handleScan} label="Scan a battery label" />
+                <StolenBanner message={stolen.stolenMsg} code={stolen.stolenCode} />
 
                 {scanMsg ? (
                   <div className="rounded-lg border border-amber-600 bg-amber-950/30 px-4 py-3 text-sm text-amber-300">

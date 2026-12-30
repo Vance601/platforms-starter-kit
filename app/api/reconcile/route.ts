@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 import { getCurrentUser } from "@/lib/current-user";
 import { getCoreLedger, summarizeCores } from "@/lib/core-ledger";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -28,6 +29,7 @@ export async function GET() {
   }
 
   try {
+    await ensureStolenSchema();
     // Status counts across this org's batteries.
     const { rows: statusCounts } = await sql`
       SELECT status::text AS status, COUNT(*)::int AS count
@@ -96,7 +98,7 @@ export async function GET() {
         LIMIT 1
       ) lm ON true
       LEFT JOIN drivers loader ON loader.id = lm.driver_id
-      WHERE b.status = 'on_truck'
+      WHERE b.status = 'on_truck' AND b.stolen_at IS NULL
         AND b.company_id IN (SELECT id FROM companies WHERE org_id = ${user.orgId})
       ORDER BY lm.occurred_at ASC NULLS FIRST;
     `;

@@ -4,6 +4,7 @@ import { normalizeBatteryType } from "@/lib/battery-types";
 import { getCurrentUser } from "@/lib/current-user";
 import { optionalYmdBounds } from "@/lib/org-day-range";
 import { orgTimezone } from "@/lib/org-timezone";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -26,6 +27,7 @@ export const maxDuration = 30;
 //   - movements and units-sold are event streams, so they DO respect it.
 export async function GET(req: Request) {
   try {
+    await ensureStolenSchema();
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ success: false, error: "Not signed in." }, { status: 401 });
@@ -58,7 +60,8 @@ export async function GET(req: Request) {
 
     // 1. Current inventory by status (snapshot -- ignores date range).
     const statusRows = await sql`
-      SELECT b.status::text AS status, count(*)::int AS count
+      SELECT CASE WHEN b.stolen_at IS NOT NULL AND b.status::text IN ('in_warehouse', 'on_truck')
+                  THEN 'stolen' ELSE b.status::text END AS status, count(*)::int AS count
       FROM batteries b
       JOIN companies c ON c.id = b.company_id
       WHERE c.org_id = ${org}
@@ -105,7 +108,7 @@ export async function GET(req: Request) {
         -- and a 'pending' load whose battery has since left the truck (sold,
         -- returned) is no longer waiting on anyone, so it is shown separately.
         CASE
-          WHEN m.approval_status = 'pending' AND b.status = 'on_truck' THEN 'awaiting approval'
+          WHEN m.approval_status = 'pending' AND b.status = 'on_truck' AND b.stolen_at IS NULL THEN 'awaiting approval'
           WHEN m.approval_status = 'pending' THEN 'never approved (battery moved on)'
           ELSE COALESCE(m.approval_status, '(not set)')
         END AS approval_status,

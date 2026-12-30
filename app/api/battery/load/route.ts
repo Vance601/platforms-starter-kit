@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 import crypto from "crypto";
 import { getDriverContext } from "@/lib/driver-session";
+import { stolenBlockForBatteryId } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -82,6 +83,13 @@ export async function POST(req: NextRequest) {
       );
     }
     const battery = batteryRows[0];
+
+    {
+      const blocked = await stolenBlockForBatteryId(
+        battery.id, { type: "driver", id: ctx.driverId, name: ctx.name, orgId: ctx.orgId, companyId: ctx.companyId, truckId: ctx.truckId },
+        "Load");
+      if (blocked) return NextResponse.json(blocked.body, { status: blocked.status });
+    }
 
     if (battery.company_id !== ctx.companyId) {
       return NextResponse.json(

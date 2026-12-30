@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import DriverNav from "@/components/driver-nav";
 import { BarcodeReader } from "@/components/barcode-reader";
 import { findScannedItem } from "@/lib/scan-code";
+import { useStolenAlert, StolenBanner } from "@/components/stolen-alert";
 
 type Battery = {
   id: string;
@@ -76,7 +77,14 @@ export default function DriverMovePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function handleScan(code: string) {
+  const stolen = useStolenAlert("Move");
+  async function handleScan(code: string) {
+    stolen.clear();
+    if (await stolen.check(code)) {
+      setScanMsg(null);
+      setSelectedId(null);
+      return;
+    }
     const match = findScannedItem(batteries, code);
     if (!match) {
       setScanMsg(isWarehouse ? `${code} is not on a truck in this list.` : `${code} is not on your truck.`);
@@ -121,6 +129,7 @@ export default function DriverMovePage() {
         return;
       }
       if (!data.success) {
+        stolen.fromResponse(data);
         setError(data.error || "Could not move the battery.");
       } else {
         setFlash(data.message || "Battery moved.");
@@ -196,6 +205,7 @@ export default function DriverMovePage() {
         {canOperate ? (
           <div style={{ marginBottom: 16 }}>
             <BarcodeReader onScan={handleScan} label="Scan a battery on your truck" />
+            <StolenBanner message={stolen.stolenMsg} code={stolen.stolenCode} />
             {scanMsg ? <p style={{ color: "#fca5a5", fontSize: 13, marginTop: 8 }}>{scanMsg}</p> : null}
           </div>
         ) : null}

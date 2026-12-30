@@ -6,6 +6,7 @@ import { parseSaleCustomer, ensureSaleTables, writeSaleRecord } from "@/lib/sale
 import { getOrgSettings } from "@/lib/org-settings";
 import { getDriverContext } from "@/lib/driver-session";
 import { ensureLoggedByDriverColumn, resolveSaleSeller, SELL_WAREHOUSE_HELP } from "@/lib/driver-roles";
+import { stolenBlockForBatteryId } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -70,6 +71,13 @@ export async function POST(req: NextRequest) {
       );
     }
     const battery = batteryRows[0];
+
+    {
+      const blocked = await stolenBlockForBatteryId(
+        battery.id, { type: "driver", id: ctx.driverId, name: ctx.name, orgId: ctx.orgId, companyId: ctx.companyId, truckId: ctx.truckId },
+        "Sell", callNumber);
+      if (blocked) return NextResponse.json(blocked.body, { status: blocked.status });
+    }
 
     if (battery.company_id !== driver.company_id) {
       return NextResponse.json(

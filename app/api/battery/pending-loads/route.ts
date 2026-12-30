@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 import { getCurrentUser } from "@/lib/current-user";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 export async function GET() {
   try {
+    await ensureStolenSchema();
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json(
@@ -48,7 +50,7 @@ export async function GET() {
       LEFT JOIN drivers        d  ON d.id  = m.driver_id
       WHERE m.to_status = 'on_truck'
         AND m.approval_status = 'pending'
-        AND b.status = 'on_truck'
+        AND b.status = 'on_truck' AND b.stolen_at IS NULL
         AND b.company_id IN (SELECT id FROM companies WHERE org_id = ${user.orgId})
       ORDER BY m.occurred_at ASC;
     `;

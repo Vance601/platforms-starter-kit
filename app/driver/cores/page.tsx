@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import DriverNav from "@/components/driver-nav";
+import { BarcodeReader } from "@/components/barcode-reader";
+import { useStolenAlert, StolenBanner } from "@/components/stolen-alert";
 
 type OwedCore = {
   core_id: string;
@@ -37,6 +39,7 @@ export default function DriverCoresPage() {
   const [keptOpenId, setKeptOpenId] = useState<string | null>(null);
   const [chargeAmounts, setChargeAmounts] = useState<Record<string, string>>({});
   const [defaultCharge, setDefaultCharge] = useState<string>("25");
+  const stolen = useStolenAlert("Cores");
 
   async function loadData() {
     setLoading(true);
@@ -90,6 +93,7 @@ export default function DriverCoresPage() {
           router.push("/driver/login");
           return;
         }
+        stolen.fromResponse(data);
         setError(data.error || "Could not record core decision.");
         return;
       }
@@ -127,6 +131,12 @@ export default function DriverCoresPage() {
         <p className="mb-5 text-sm text-slate-400">
           For each battery you sold, or that was sold on the truck you have claimed, confirm whether you collected the old core.
         </p>
+
+        <div className="mb-4 rounded-lg border border-slate-700 bg-slate-800 p-3">
+          <p className="mb-2 text-sm text-slate-300">Have a battery in hand? Scan or type its tag to check it.</p>
+          <BarcodeReader onScan={(code: string) => { stolen.clear(); void stolen.check(code); }} label="Scan a battery tag" />
+          <StolenBanner message={stolen.stolenMsg} code={stolen.stolenCode} />
+        </div>
 
         {error ? (
           <div className="mb-4 rounded-lg bg-red-900/40 px-4 py-3 text-sm text-red-200">

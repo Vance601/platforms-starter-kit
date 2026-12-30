@@ -3,6 +3,7 @@ import { sql } from "@vercel/postgres";
 import { getCurrentUser } from "@/lib/current-user";
 import { getCoreLedger } from "@/lib/core-ledger";
 import { normalizeBatteryType } from "@/lib/battery-types";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export async function GET() {
   if (!user.orgId) return NextResponse.json({ alerts: [], locations: [] });
 
   try {
+    await ensureStolenSchema();
     const { rows: stock } = await sql`
       SELECT l.id AS location_id, l.name AS location_name,
              bt.code AS type_code, COALESCE(bt.par_level_min, 0)::int AS threshold,
@@ -30,7 +32,7 @@ export async function GET() {
       JOIN companies c ON c.id = l.company_id
       CROSS JOIN battery_types bt
       LEFT JOIN batteries b ON b.location_id = l.id
-        AND b.battery_type_id = bt.id AND b.status = 'in_warehouse'
+        AND b.battery_type_id = bt.id AND b.status = 'in_warehouse' AND b.stolen_at IS NULL
       WHERE c.org_id = ${user.orgId} AND l.active = TRUE
       GROUP BY l.id, l.name, bt.code, bt.par_level_min
       ORDER BY l.name, bt.code;

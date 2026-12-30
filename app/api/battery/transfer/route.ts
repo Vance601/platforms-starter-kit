@@ -4,6 +4,8 @@ import { sql } from "@vercel/postgres";
 import crypto from "crypto";
 import { getCurrentUser } from "@/lib/current-user";
 import { getDriverContext } from "@/lib/driver-session";
+import { stolenBlockForBatteryId } from "@/lib/stolen";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -73,6 +75,7 @@ async function resolveActor(req: NextRequest): Promise<
   }
   let actorName = user.userId;
   try {
+    await ensureStolenSchema();
     const { rows } = await sql`SELECT name, email FROM users WHERE id = ${user.userId} LIMIT 1;`;
     if (rows[0]) actorName = (rows[0].name as string) || (rows[0].email as string) || user.userId;
   } catch {
@@ -83,6 +86,7 @@ async function resolveActor(req: NextRequest): Promise<
 
 export async function GET(req: NextRequest) {
   try {
+    await ensureStolenSchema();
     const r = await resolveActor(req);
     if (!r.ok) return r.res;
     const { actor } = r;
@@ -103,7 +107,7 @@ export async function GET(req: NextRequest) {
           JOIN trucks t ON t.id = b.truck_id
           LEFT JOIN locations l ON l.id = b.location_id
           LEFT JOIN battery_models mdl ON mdl.id = b.battery_model_id
-          WHERE b.status = 'on_truck'
+          WHERE b.status = 'on_truck' AND b.stolen_at IS NULL
             AND b.truck_id IS NOT NULL
             AND b.company_id = ${actor.companyId}
           ORDER BY t.truck_number, b.barcode;`;
@@ -117,7 +121,7 @@ export async function GET(req: NextRequest) {
           JOIN trucks t ON t.id = b.truck_id
           LEFT JOIN locations l ON l.id = b.location_id
           LEFT JOIN battery_models mdl ON mdl.id = b.battery_model_id
-          WHERE b.status = 'on_truck'
+          WHERE b.status = 'on_truck' AND b.stolen_at IS NULL
             AND b.truck_id = ${actor.claimedTruckId}
             AND b.company_id = ${actor.companyId}
           ORDER BY b.barcode;`;
@@ -159,7 +163,7 @@ export async function GET(req: NextRequest) {
       LEFT JOIN battery_models mdl ON mdl.id = b.battery_model_id
       LEFT JOIN battery_types typ ON typ.id = mdl.battery_type_id
       LEFT JOIN battery_types bt ON bt.id = b.battery_type_id
-      WHERE b.status = 'on_truck'
+      WHERE b.status = 'on_truck' AND b.stolen_at IS NULL
         AND b.truck_id IS NOT NULL
         AND c.org_id = ${actor.orgId}
       ORDER BY t.truck_number, b.barcode;`;
@@ -187,6 +191,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureStolenSchema();
     const r = await resolveActor(req);
     if (!r.ok) return r.res;
     const { actor } = r;
@@ -220,6 +225,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Battery not found." }, { status: 404 });
     }
     const battery = batteryRows[0];
+
+    {
+      const blocked = await stolenBlockForBatteryId(
+        battery.id,
+        actor.kind === "driver"
+          ? { type: "driver", id: actor.driverId, name: actor.driverName, companyId: actor.companyId, truckId: actor.claimedTruckId }
+          : { type: "staff", id: actor.userId, name: actor.actorName, orgId: actor.orgId },
+        "Move",
+      );
+      if (blocked) return NextResponse.json(blocked.body, { status: blocked.status });
+    }
 
     if (actor.kind === "driver") {
       if (battery.company_id !== actor.companyId) {

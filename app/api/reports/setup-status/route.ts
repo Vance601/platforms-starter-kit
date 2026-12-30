@@ -5,6 +5,7 @@ import { companyBarcodeCode } from "@/lib/barcode";
 import { ensureDriverWarehouseFlag, truthyFlag } from "@/lib/driver-roles";
 import { ensureAuditTable } from "@/lib/audit";
 import { scryptSync, timingSafeEqual } from "crypto";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -49,6 +50,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    await ensureStolenSchema();
     const { rows: orgRows } = await sql`
       SELECT o.id, o.slug, o.name FROM organizations o
       WHERE lower(o.slug) = ${raw} OR o.id::text = ${raw}
@@ -82,6 +84,7 @@ export async function GET(req: NextRequest) {
     // Driver app sign-in activity from the audit log (timestamps and counts only).
     const loginByDriver = new Map<string, { last: string | null; first: string | null; n: number; failed: number }>();
     try {
+      await ensureStolenSchema();
       await ensureAuditTable();
       const { rows: logins } = await sql`
         SELECT actor_id,
@@ -105,6 +108,7 @@ export async function GET(req: NextRequest) {
     }
     const mustChange = new Map<string, boolean>();
     try {
+      await ensureStolenSchema();
       const { rows: mc } = await sql`SELECT id::text AS id, COALESCE(must_change_pin, FALSE) AS m FROM drivers;`;
       for (const r of mc) mustChange.set(String(r.id), r.m === true);
     } catch {
@@ -113,7 +117,7 @@ export async function GET(req: NextRequest) {
     const { rows: stock } = await sql`
       SELECT b.company_id, b.status::text AS status, COUNT(*)::int AS n
       FROM batteries b JOIN companies c ON c.id = b.company_id
-      WHERE c.org_id = ${orgId} AND b.status::text IN ('in_warehouse', 'on_truck')
+      WHERE c.org_id = ${orgId} AND (b.status::text IN ('in_warehouse', 'on_truck') AND b.stolen_at IS NULL)
       GROUP BY b.company_id, b.status;`;
     const { rows: users } = await sql`
       SELECT name, email, role::text AS role, status::text AS status,

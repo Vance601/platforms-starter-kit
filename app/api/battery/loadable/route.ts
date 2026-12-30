@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 import { getDriverContext } from "@/lib/driver-session";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 export async function GET(req: NextRequest) {
   try {
+    await ensureStolenSchema();
     const ctx = await getDriverContext(req);
     if (!ctx) {
       return NextResponse.json(
@@ -28,7 +30,7 @@ export async function GET(req: NextRequest) {
              COALESCE(mdl.code, '') AS model_code
       FROM batteries b
       LEFT JOIN battery_models mdl ON mdl.id = b.battery_model_id
-      WHERE b.status = 'in_warehouse'
+      WHERE b.status = 'in_warehouse' AND b.stolen_at IS NULL
         AND b.company_id = ${ctx.companyId}
         AND b.truck_id IS NULL
       ORDER BY b.barcode;

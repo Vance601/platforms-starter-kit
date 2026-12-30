@@ -1,5 +1,6 @@
 "use client"
 import { useOrgName } from "@/lib/use-org-name"
+import StolenAlertsPanel from "@/components/stolen-alerts-panel"
 
 import React, { useState, useEffect, useCallback } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -331,6 +332,8 @@ export default function Dashboard() {
           </Link>
         </div>
       </div>
+
+      <StolenAlertsPanel compact />
 
       {isLoading ? (
         <DashboardSkeleton />

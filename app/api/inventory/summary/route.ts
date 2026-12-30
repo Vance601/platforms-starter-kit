@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { sql } from "@vercel/postgres";
 import { normalizeBatteryType } from "@/lib/battery-types";
 import { getCurrentUser } from "@/lib/current-user";
+import { ensureStolenSchema } from "@/lib/stolen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -19,6 +20,7 @@ const AVAILABLE = new Set(["in_warehouse", "on_truck"]);
 
 export async function GET() {
   try {
+    await ensureStolenSchema();
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json(
@@ -48,7 +50,8 @@ export async function GET() {
       SELECT
         COALESCE(bt.code, bt.name) AS battery_type,
         l.name  AS location,
-        b.status AS status,
+        CASE WHEN b.stolen_at IS NOT NULL AND b.status::text IN ('in_warehouse', 'on_truck')
+             THEN 'stolen' ELSE b.status::text END AS status,
         count(*)::int AS count
       FROM batteries b
       JOIN companies c ON c.id = b.company_id

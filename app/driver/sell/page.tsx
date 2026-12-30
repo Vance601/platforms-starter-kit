@@ -6,6 +6,7 @@ import DriverNav from "@/components/driver-nav";
 import BarcodeReader from "@/components/barcode-reader";
 import { findScannedItem } from "@/lib/scan-code";
 import { VinStep, vinStateMissing, type VinSaleState } from "@/components/vin-step";
+import { useStolenAlert, StolenBanner } from "@/components/stolen-alert";
 
 type Battery = {
   id: string;
@@ -79,7 +80,14 @@ export default function DriverSellPage() {
   );
   const isMatch = (id: string) => !!vinState?.group && groupById.get(id) === vinState.group;
   const [scanMsg, setScanMsg] = useState<string | null>(null);
-  function onBatteryScan(code: string) {
+  const stolen = useStolenAlert("Sell");
+  async function onBatteryScan(code: string) {
+    stolen.clear();
+    if (await stolen.check(code, callNumber)) {
+      setSelectedId(null);
+      setScanMsg(null);
+      return;
+    }
     const hit = findScannedItem(batteries, code);
     if (hit) {
       setSelectedId(hit.id);
@@ -196,6 +204,7 @@ export default function DriverSellPage() {
       const data = await res.json();
 
       if (!data.success) {
+        stolen.fromResponse(data);
         setError(data.error || "Could not record sale.");
         return;
       }
@@ -317,6 +326,7 @@ export default function DriverSellPage() {
             <div className="space-y-2">
               <p className="text-sm font-semibold">Scan the battery you&apos;re installing</p>
               <BarcodeReader onScan={onBatteryScan} />
+              <StolenBanner message={stolen.stolenMsg} code={stolen.stolenCode} />
               {scanMsg ? <p className="text-xs text-amber-300">{scanMsg}</p> : null}
             </div>
           ) : null}
