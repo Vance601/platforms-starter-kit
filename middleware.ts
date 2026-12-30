@@ -28,6 +28,7 @@ const PUBLIC_ROUTES = [
   "/api/reports/setup-status", // checks CRON_SECRET itself
   "/api/migrate-reset-duggers-inventory", // MIGRATE_SECRET or platform owner inside
   "/api/migrate-battery-catalog", // MIGRATE_SECRET or platform owner inside
+  "/api/admin/stolen", // staff session, or CRON_SECRET checked inside the route
 ];
 
 // APIs the PIN-based driver app calls. Each verifies the driver_session
@@ -43,6 +44,7 @@ const DRIVER_APIS = [
   "/api/battery/return-core",
   "/api/battery/sold-list",
   "/api/vin",
+  "/api/battery/stolen-check", // stolen-battery scan check (driver or staff session verified inside)
 ];
 
 const SIGNED_IN_ALLOWED = ["/onboarding", "/pending", "/api/signup"];
