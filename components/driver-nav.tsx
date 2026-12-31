@@ -12,6 +12,7 @@ const DRIVER_ITEMS: NavItem[] = [
   { href: "/driver/move", label: "Move" },
   { href: "/driver/sell", label: "Sell" },
   { href: "/driver/cores", label: "Cores" },
+  { href: "/driver/count", label: "Count" },
   { href: "/driver/pin", label: "PIN" },
 ];
 
@@ -22,6 +23,7 @@ const WAREHOUSE_ITEMS: NavItem[] = [
   { href: "/driver/move", label: "Move" },
   { href: "/driver/sell", label: "Sell" },
   { href: "/driver/cores", label: "Cores" },
+  { href: "/driver/count", label: "Count" },
   { href: "/driver/pin", label: "PIN" },
 ];
 

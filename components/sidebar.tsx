@@ -152,6 +152,12 @@ export function Sidebar({ className }: React.HTMLAttributes<HTMLDivElement>) {
               Stolen Batteries
             </Link>
           </Button>
+          <Button variant={pathname === "/admin/count" ? "secondary" : "ghost"} className="w-full justify-start" asChild>
+            <Link href="/admin/count">
+              <Package className="mr-2 h-4 w-4" />
+              Scan Count
+            </Link>
+          </Button>
           <Button variant={pathname === "/admin/drivers" ? "secondary" : "ghost"} className="w-full justify-start" asChild>
             <Link href="/admin/drivers">
               <Users className="mr-2 h-4 w-4" />
